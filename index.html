@@ -1,0 +1,1884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SmartSpend - Smart Digital Wallet</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f3f4f6;
+            margin: 0;
+        }
+
+        .container {
+            max-width: 480px;
+            margin: auto;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 1rem;
+        }
+
+        .card {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 16px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.08);
+        }
+
+        .btn-primary {
+            background-color: #4f46e5;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: 0.2s;
+        }
+
+        .btn-primary:hover {
+            background-color: #4338ca;
+        }
+
+        .nav-link {
+            color: #4f46e5;
+            font-weight: 600;
+            padding: 0.5rem;
+            border-radius: 8px;
+        }
+
+        .nav-link:hover {
+            background-color: #eef2ff;
+        }
+
+        .transaction-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.9rem 0;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .positive {
+            color: #10b981;
+            font-weight: 600;
+        }
+
+        .negative {
+            color: #ef4444;
+            font-weight: 600;
+        }
+
+        .coupon-card {
+            background: white;
+            padding: 1rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+            border-left: 5px solid #eab308;
+            margin-bottom: 1rem;
+        }
+
+        .personalized-badge {
+            background: #eef2ff;
+            color: #4f46e5;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 999px;
+            display: inline-block;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div id="app" class="container">
+
+    <!-- Header -->
+    <header class="text-center py-6">
+        <h1 class="text-3xl font-bold text-gray-800">
+            SmartSpend
+        </h1>
+
+        <p class="text-sm text-gray-500 mt-1">
+            Smart Digital Wallet
+        </p>
+    </header>
+
+    <!-- Main -->
+    <main class="flex-grow flex items-center justify-center">
+
+        <!-- Login -->
+        <div id="view-login" class="card w-full"></div>
+
+        <!-- Signup -->
+        <div id="view-signup" class="card w-full hidden"></div>
+
+        <!-- Home -->
+        <div id="view-home" class="card w-full hidden"></div>
+
+        <!-- Add Money -->
+        <div id="view-add-money" class="card w-full hidden"></div>
+
+        <!-- Transaction -->
+        <div id="view-transaction" class="card w-full hidden"></div>
+
+        <!-- History -->
+        <div id="view-history" class="card w-full hidden"></div>
+
+        <!-- Coupons -->
+        <div id="view-coupons" class="card w-full hidden"></div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer id="footer" class="py-4 text-center text-sm text-gray-500 hidden">
+
+        <button
+            id="logout-btn"
+            class="text-red-500 hover:text-red-700 font-medium">
+            Logout
+        </button>
+
+    </footer>
+
+</div>
+
+
+<script>
+
+    /* =========================================================
+       STORAGE
+    ========================================================= */
+
+    const DB_USERS = "smartspend_users";
+    const DB_TRANSACTIONS = "smartspend_transactions";
+    const DB_COUPONS = "smartspend_coupons";
+
+    let loggedInUser = null;
+
+
+    /* =========================================================
+       UTILITY FUNCTIONS
+    ========================================================= */
+
+    const loadData = (key) => {
+        try {
+            return JSON.parse(localStorage.getItem(key)) || [];
+        } catch (error) {
+            return [];
+        }
+    };
+
+
+    const saveData = (key, data) => {
+        localStorage.setItem(key, JSON.stringify(data));
+    };
+
+
+    const generateId = () => {
+        return Date.now().toString(36) +
+            Math.random().toString(36).substring(2, 8);
+    };
+
+
+    const mockHash = (password) => {
+        return btoa(password);
+    };
+
+
+    /* =========================================================
+       INITIAL COUPONS
+    ========================================================= */
+
+    const initialCoupons = [
+
+        {
+            coupon_id: "C001",
+            category: "Food",
+            title: "20% off Swiggy",
+            discount: 0.20,
+            expiry_date: "2026-12-31"
+        },
+
+        {
+            coupon_id: "C002",
+            category: "Travel",
+            title: "₹500 off RedBus",
+            discount: 500,
+            expiry_date: "2026-11-30"
+        },
+
+        {
+            coupon_id: "C003",
+            category: "Shopping",
+            title: "15% off Amazon",
+            discount: 0.15,
+            expiry_date: "2026-12-25"
+        },
+
+        {
+            coupon_id: "C004",
+            category: "Entertainment",
+            title: "Free Movie Ticket",
+            discount: 100,
+            expiry_date: "2026-11-15"
+        }
+
+    ];
+
+
+    /*
+       Make sure the initial coupons exist.
+
+       This is better than only using:
+
+       if (!localStorage.getItem(DB_COUPONS))
+
+       because an old localStorage value could otherwise prevent
+       the initial coupons from appearing.
+    */
+
+    const setupCoupons = () => {
+
+        const existingCoupons = loadData(DB_COUPONS);
+
+        const couponMap = new Map();
+
+        existingCoupons.forEach(coupon => {
+            couponMap.set(coupon.coupon_id, coupon);
+        });
+
+        initialCoupons.forEach(coupon => {
+
+            if (!couponMap.has(coupon.coupon_id)) {
+                couponMap.set(coupon.coupon_id, coupon);
+            }
+
+        });
+
+        saveData(
+            DB_COUPONS,
+            Array.from(couponMap.values())
+        );
+    };
+
+
+    setupCoupons();
+
+
+    /* =========================================================
+       VIEWS
+    ========================================================= */
+
+    const views = {
+
+        login: "view-login",
+
+        signup: "view-signup",
+
+        home: "view-home",
+
+        "add-money": "view-add-money",
+
+        transaction: "view-transaction",
+
+        history: "view-history",
+
+        coupons: "view-coupons"
+
+    };
+
+
+    /* =========================================================
+       NAVIGATION
+    ========================================================= */
+
+    const showView = (viewName) => {
+
+        Object.values(views).forEach(id => {
+
+            document
+                .getElementById(id)
+                .classList
+                .add("hidden");
+
+        });
+
+
+        document
+            .getElementById(views[viewName])
+            .classList
+            .remove("hidden");
+
+
+        if (viewName === "home") {
+            renderHome();
+        }
+
+        else if (viewName === "history") {
+            renderHistory();
+        }
+
+        else if (viewName === "coupons") {
+            renderCoupons();
+        }
+
+        else if (viewName === "add-money") {
+            renderAddMoney();
+        }
+
+        else if (viewName === "transaction") {
+            renderTransaction();
+        }
+
+    };
+
+
+    const navigate = (viewName) => {
+
+        if (
+            !loggedInUser &&
+            viewName !== "login" &&
+            viewName !== "signup"
+        ) {
+
+            showView("login");
+
+            return;
+        }
+
+
+        showView(viewName);
+
+
+        document
+            .getElementById("footer")
+            .classList
+            .toggle(
+                "hidden",
+                viewName === "login" ||
+                viewName === "signup"
+            );
+
+    };
+
+
+    /* =========================================================
+       USER FUNCTIONS
+    ========================================================= */
+
+    const getCurrentUser = () => {
+
+        if (!loggedInUser) {
+            return null;
+        }
+
+        const users = loadData(DB_USERS);
+
+        return users.find(
+            user => user.user_id === loggedInUser.user_id
+        );
+
+    };
+
+
+    /* =========================================================
+       ERROR DISPLAY
+    ========================================================= */
+
+    const displayError = (form, message) => {
+
+        const errorElement =
+            form.querySelector(".error-message");
+
+        if (!errorElement) {
+            return;
+        }
+
+        errorElement.textContent = message;
+
+        errorElement.classList.remove("hidden");
+
+        setTimeout(() => {
+
+            errorElement.classList.add("hidden");
+
+        }, 3000);
+
+    };
+
+
+    /* =========================================================
+       SIGN UP
+    ========================================================= */
+
+    const handleSignup = (event) => {
+
+        event.preventDefault();
+
+        const form = event.target;
+
+        const name =
+            form.name.value.trim();
+
+        const email =
+            form.email.value.trim();
+
+        const password =
+            form.password.value;
+
+        const confirmPassword =
+            form["confirm-password"].value;
+
+
+        if (
+            !name ||
+            !email ||
+            !password ||
+            !confirmPassword
+        ) {
+
+            displayError(
+                form,
+                "All fields are required."
+            );
+
+            return;
+        }
+
+
+        if (password !== confirmPassword) {
+
+            displayError(
+                form,
+                "Passwords do not match."
+            );
+
+            return;
+        }
+
+
+        let users = loadData(DB_USERS);
+
+
+        if (
+            users.some(
+                user => user.email === email
+            )
+        ) {
+
+            displayError(
+                form,
+                "Email already in use."
+            );
+
+            return;
+        }
+
+
+        const newUser = {
+
+            user_id: generateId(),
+
+            name: name,
+
+            email: email,
+
+            password: mockHash(password),
+
+            balance: 0.00
+
+        };
+
+
+        users.push(newUser);
+
+        saveData(DB_USERS, users);
+
+
+        alert(
+            "Registration successful! Please log in."
+        );
+
+
+        navigate("login");
+
+    };
+
+
+    /* =========================================================
+       LOGIN
+    ========================================================= */
+
+    const handleLogin = (event) => {
+
+        event.preventDefault();
+
+        const form = event.target;
+
+        const email =
+            form.email.value.trim();
+
+        const password =
+            form.password.value;
+
+
+        const users = loadData(DB_USERS);
+
+
+        const user = users.find(
+
+            u =>
+                u.email === email &&
+                u.password === mockHash(password)
+
+        );
+
+
+        if (user) {
+
+            loggedInUser = {
+
+                user_id: user.user_id,
+
+                name: user.name
+
+            };
+
+
+            navigate("home");
+
+        }
+
+        else {
+
+            displayError(
+                form,
+                "Invalid email or password."
+            );
+
+        }
+
+    };
+
+
+    /* =========================================================
+       LOGOUT
+    ========================================================= */
+
+    const handleLogout = () => {
+
+        loggedInUser = null;
+
+        navigate("login");
+
+    };
+
+
+    /* =========================================================
+       BALANCE
+    ========================================================= */
+
+    const updateBalance = (userId, amount) => {
+
+        let users = loadData(DB_USERS);
+
+
+        const userIndex =
+            users.findIndex(
+                user => user.user_id === userId
+            );
+
+
+        if (userIndex === -1) {
+            return false;
+        }
+
+
+        users[userIndex].balance =
+            parseFloat(
+                (
+                    users[userIndex].balance +
+                    amount
+                ).toFixed(2)
+            );
+
+
+        saveData(DB_USERS, users);
+
+
+        return true;
+
+    };
+
+
+    /* =========================================================
+       TRANSACTION RECORD
+    ========================================================= */
+
+    const recordTransaction = (
+        userId,
+        amount,
+        category,
+        description,
+        isCredit = false
+    ) => {
+
+        const transactions =
+            loadData(DB_TRANSACTIONS);
+
+
+        const transaction = {
+
+            transaction_id: generateId(),
+
+            user_id: userId,
+
+            amount:
+                isCredit
+                    ? Math.abs(amount)
+                    : -Math.abs(amount),
+
+            category:
+                isCredit
+                    ? "Credit"
+                    : category,
+
+            date:
+                new Date().toISOString(),
+
+            description:
+                description ||
+                (
+                    isCredit
+                        ? "Money Added"
+                        : "Payment"
+                )
+
+        };
+
+
+        transactions.push(transaction);
+
+
+        saveData(
+            DB_TRANSACTIONS,
+            transactions
+        );
+
+    };
+
+
+    /* =========================================================
+       ADD MONEY
+    ========================================================= */
+
+    const handleAddMoney = (event) => {
+
+        event.preventDefault();
+
+        const form = event.target;
+
+        const amount =
+            parseFloat(form.amount.value);
+
+
+        if (
+            isNaN(amount) ||
+            amount <= 0
+        ) {
+
+            displayError(
+                form,
+                "Please enter a valid amount."
+            );
+
+            return;
+        }
+
+
+        const success =
+            updateBalance(
+                loggedInUser.user_id,
+                amount
+            );
+
+
+        if (!success) {
+
+            displayError(
+                form,
+                "Failed to update balance."
+            );
+
+            return;
+        }
+
+
+        recordTransaction(
+
+            loggedInUser.user_id,
+
+            amount,
+
+            "Credit",
+
+            "Money added to wallet",
+
+            true
+
+        );
+
+
+        alert(
+            `₹${amount.toFixed(2)} added successfully!`
+        );
+
+
+        navigate("home");
+
+    };
+
+
+    /* =========================================================
+       NEW TRANSACTION
+    ========================================================= */
+
+    const handleMakeTransaction = (event) => {
+
+        event.preventDefault();
+
+        const form = event.target;
+
+
+        const amount =
+            parseFloat(form.amount.value);
+
+
+        const category =
+            form.category.value;
+
+
+        const description =
+            form.description.value.trim();
+
+
+        if (
+            isNaN(amount) ||
+            amount <= 0
+        ) {
+
+            displayError(
+                form,
+                "Please enter a valid amount."
+            );
+
+            return;
+        }
+
+
+        const user =
+            getCurrentUser();
+
+
+        if (user.balance < amount) {
+
+            displayError(
+                form,
+                "Insufficient balance."
+            );
+
+            return;
+        }
+
+
+        const success =
+            updateBalance(
+                loggedInUser.user_id,
+                -amount
+            );
+
+
+        if (!success) {
+
+            displayError(
+                form,
+                "Failed to process transaction."
+            );
+
+            return;
+        }
+
+
+        recordTransaction(
+
+            loggedInUser.user_id,
+
+            amount,
+
+            category,
+
+            description,
+
+            false
+
+        );
+
+
+        alert(
+            `Transaction of ₹${amount.toFixed(2)} successful.`
+        );
+
+
+        navigate("home");
+
+    };
+
+
+    /* =========================================================
+       LOGIN PAGE
+    ========================================================= */
+
+    const renderLogin = () => {
+
+        const html = `
+
+            <h2 class="text-2xl font-semibold mb-6 text-gray-700">
+                Login to SmartSpend
+            </h2>
+
+            <form id="login-form">
+
+                <div class="mb-4">
+
+                    <label
+                        class="block text-sm font-medium text-gray-700 mb-1">
+
+                        Email
+
+                    </label>
+
+                    <input
+                        type="email"
+                        name="email"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                </div>
+
+
+                <div class="mb-6">
+
+                    <label
+                        class="block text-sm font-medium text-gray-700 mb-1">
+
+                        Password
+
+                    </label>
+
+                    <input
+                        type="password"
+                        name="password"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                </div>
+
+
+                <p class="error-message text-red-500 text-sm mb-4 hidden"></p>
+
+
+                <button
+                    type="submit"
+                    class="btn-primary w-full">
+
+                    Login
+
+                </button>
+
+
+                <p class="mt-4 text-center text-sm text-gray-600">
+
+                    Don't have an account?
+
+                    <a
+                        href="#"
+                        id="to-signup"
+                        class="nav-link">
+
+                        Sign Up
+
+                    </a>
+
+                </p>
+
+            </form>
+        `;
+
+
+        document.getElementById(
+            views.login
+        ).innerHTML = html;
+
+
+        document
+            .getElementById("login-form")
+            .addEventListener(
+                "submit",
+                handleLogin
+            );
+
+
+        document
+            .getElementById("to-signup")
+            .addEventListener(
+                "click",
+                (e) => {
+
+                    e.preventDefault();
+
+                    navigate("signup");
+
+                }
+            );
+
+    };
+
+
+    /* =========================================================
+       SIGNUP PAGE
+    ========================================================= */
+
+    const renderSignup = () => {
+
+        const html = `
+
+            <h2 class="text-2xl font-semibold mb-6 text-gray-700">
+                Create an Account
+            </h2>
+
+            <form id="signup-form">
+
+                <div class="mb-3">
+
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        Full Name
+                    </label>
+
+                    <input
+                        type="text"
+                        name="name"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                </div>
+
+
+                <div class="mb-3">
+
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        Email
+                    </label>
+
+                    <input
+                        type="email"
+                        name="email"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                </div>
+
+
+                <div class="mb-3">
+
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        Password
+                    </label>
+
+                    <input
+                        type="password"
+                        name="password"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                </div>
+
+
+                <div class="mb-6">
+
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        Confirm Password
+                    </label>
+
+                    <input
+                        type="password"
+                        name="confirm-password"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                </div>
+
+
+                <p class="error-message text-red-500 text-sm mb-4 hidden"></p>
+
+
+                <button
+                    type="submit"
+                    class="btn-primary w-full">
+
+                    Sign Up
+
+                </button>
+
+
+                <p class="mt-4 text-center text-sm text-gray-600">
+
+                    Already have an account?
+
+                    <a
+                        href="#"
+                        id="to-login"
+                        class="nav-link">
+
+                        Login
+
+                    </a>
+
+                </p>
+
+            </form>
+        `;
+
+
+        document.getElementById(
+            views.signup
+        ).innerHTML = html;
+
+
+        document
+            .getElementById("signup-form")
+            .addEventListener(
+                "submit",
+                handleSignup
+            );
+
+
+        document
+            .getElementById("to-login")
+            .addEventListener(
+                "click",
+                (e) => {
+
+                    e.preventDefault();
+
+                    navigate("login");
+
+                }
+            );
+
+    };
+
+
+    /* =========================================================
+       HOME
+    ========================================================= */
+
+    const renderHome = () => {
+
+        const user = getCurrentUser();
+
+
+        if (!user) {
+
+            navigate("login");
+
+            return;
+
+        }
+
+
+        const html = `
+
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">
+
+                Welcome, ${user.name}!
+
+            </h2>
+
+
+            <div class="bg-indigo-100 p-6 rounded-xl mb-6">
+
+                <p class="text-indigo-700 font-medium mb-2">
+
+                    Current Wallet Balance
+
+                </p>
+
+                <p class="text-4xl font-bold text-indigo-800">
+
+                    ₹${user.balance.toFixed(2)}
+
+                </p>
+
+            </div>
+
+
+            <h3 class="text-lg font-semibold mb-4 text-gray-700">
+
+                Quick Actions
+
+            </h3>
+
+
+            <div class="grid grid-cols-2 gap-4">
+
+                <button
+                    onclick="navigate('add-money')"
+                    class="bg-green-500 text-white p-4 rounded-xl">
+
+                    <span class="font-medium">
+                        Add Money
+                    </span>
+
+                    <p class="text-sm opacity-90">
+                        Credit to Wallet
+                    </p>
+
+                </button>
+
+
+                <button
+                    onclick="navigate('transaction')"
+                    class="bg-red-500 text-white p-4 rounded-xl">
+
+                    <span class="font-medium">
+                        New Transaction
+                    </span>
+
+                    <p class="text-sm opacity-90">
+                        Debit from Wallet
+                    </p>
+
+                </button>
+
+
+                <button
+                    onclick="navigate('history')"
+                    class="bg-gray-500 text-white p-4 rounded-xl">
+
+                    <span class="font-medium">
+                        History
+                    </span>
+
+                    <p class="text-sm opacity-90">
+                        View Past Spends
+                    </p>
+
+                </button>
+
+
+                <button
+                    onclick="navigate('coupons')"
+                    class="bg-yellow-500 text-white p-4 rounded-xl">
+
+                    <span class="font-medium">
+                        Coupons
+                    </span>
+
+                    <p class="text-sm opacity-90">
+                        Your Discounts
+                    </p>
+
+                </button>
+
+            </div>
+        `;
+
+
+        document.getElementById(
+            views.home
+        ).innerHTML = html;
+
+    };
+
+
+    /* =========================================================
+       ADD MONEY PAGE
+    ========================================================= */
+
+    const renderAddMoney = () => {
+
+        const html = `
+
+            <h2 class="text-2xl font-semibold mb-6 text-gray-700">
+
+                Add Money to Wallet
+
+            </h2>
+
+
+            <form id="add-money-form">
+
+                <div class="mb-4">
+
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+
+                        Amount (₹)
+
+                    </label>
+
+                    <input
+                        type="number"
+                        name="amount"
+                        min="1"
+                        step="0.01"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                </div>
+
+
+                <p class="error-message text-red-500 text-sm mb-4 hidden"></p>
+
+
+                <button
+                    type="submit"
+                    class="btn-primary w-full bg-green-500">
+
+                    Credit Wallet
+
+                </button>
+
+
+                <button
+                    type="button"
+                    onclick="navigate('home')"
+                    class="mt-4 w-full bg-gray-200 p-3 rounded-lg">
+
+                    Cancel
+
+                </button>
+
+            </form>
+        `;
+
+
+        document.getElementById(
+            views["add-money"]
+        ).innerHTML = html;
+
+
+        document
+            .getElementById("add-money-form")
+            .addEventListener(
+                "submit",
+                handleAddMoney
+            );
+
+    };
+
+
+    /* =========================================================
+       TRANSACTION PAGE
+    ========================================================= */
+
+    const renderTransaction = () => {
+
+        const categories = [
+
+            "Food",
+            "Travel",
+            "Shopping",
+            "Utilities",
+            "Entertainment",
+            "Others"
+
+        ];
+
+
+        const categoryOptions =
+            categories.map(
+                category => `
+
+                    <option value="${category}">
+                        ${category}
+                    </option>
+
+                `
+            ).join("");
+
+
+        const html = `
+
+            <h2 class="text-2xl font-semibold mb-6 text-gray-700">
+
+                Make a New Transaction
+
+            </h2>
+
+
+            <form id="transaction-form">
+
+                <div class="mb-4">
+
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+
+                        Amount (₹)
+
+                    </label>
+
+                    <input
+                        type="number"
+                        name="amount"
+                        min="1"
+                        step="0.01"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                </div>
+
+
+                <div class="mb-4">
+
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+
+                        Category
+
+                    </label>
+
+                    <select
+                        name="category"
+                        class="w-full border border-gray-300 p-3 rounded-lg"
+                        required>
+
+                        ${categoryOptions}
+
+                    </select>
+
+                </div>
+
+
+                <div class="mb-6">
+
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+
+                        Description
+
+                    </label>
+
+                    <input
+                        type="text"
+                        name="description"
+                        class="w-full border border-gray-300 p-3 rounded-lg">
+
+                </div>
+
+
+                <p class="error-message text-red-500 text-sm mb-4 hidden"></p>
+
+
+                <button
+                    type="submit"
+                    class="btn-primary w-full bg-red-500">
+
+                    Pay Now
+
+                </button>
+
+
+                <button
+                    type="button"
+                    onclick="navigate('home')"
+                    class="mt-4 w-full bg-gray-200 p-3 rounded-lg">
+
+                    Cancel
+
+                </button>
+
+            </form>
+        `;
+
+
+        document.getElementById(
+            views.transaction
+        ).innerHTML = html;
+
+
+        document
+            .getElementById("transaction-form")
+            .addEventListener(
+                "submit",
+                handleMakeTransaction
+            );
+
+    };
+
+
+    /* =========================================================
+       TRANSACTION HISTORY
+    ========================================================= */
+
+    const renderHistory = () => {
+
+        const userTransactions =
+            loadData(DB_TRANSACTIONS)
+
+                .filter(
+                    transaction =>
+                        transaction.user_id ===
+                        loggedInUser.user_id
+                )
+
+                .sort(
+                    (a, b) =>
+                        new Date(b.date) -
+                        new Date(a.date)
+                );
+
+
+        let historyHtml = `
+
+            <h2 class="text-2xl font-semibold mb-6 text-gray-700">
+
+                Transaction History
+
+            </h2>
+
+
+            <button
+                onclick="navigate('home')"
+                class="text-indigo-600 hover:underline mb-4">
+
+                ← Back to Home
+
+            </button>
+
+        `;
+
+
+        if (userTransactions.length === 0) {
+
+            historyHtml += `
+
+                <p class="text-gray-500 text-center mt-8">
+
+                    No transactions yet.
+
+                </p>
+
+            `;
+
+        }
+
+        else {
+
+            const listItems =
+                userTransactions.map(
+                    transaction => {
+
+                        const date =
+                            new Date(
+                                transaction.date
+                            ).toLocaleDateString();
+
+
+                        const time =
+                            new Date(
+                                transaction.date
+                            ).toLocaleTimeString();
+
+
+                        const amountClass =
+                            transaction.amount > 0
+                                ? "positive"
+                                : "negative";
+
+
+                        const sign =
+                            transaction.amount > 0
+                                ? "+"
+                                : "-";
+
+
+                        return `
+
+                            <div class="transaction-item">
+
+                                <div>
+
+                                    <p class="font-medium text-gray-800">
+
+                                        ${
+                                            transaction.description ||
+                                            "N/A"
+                                        }
+
+                                    </p>
+
+                                    <p class="text-xs text-gray-500">
+
+                                        ${
+                                            transaction.category
+                                        }
+
+                                        •
+                                        ${date}
+                                        ${time}
+
+                                    </p>
+
+                                </div>
+
+
+                                <p class="${amountClass}">
+
+                                    ${sign}
+                                    ₹${Math.abs(
+                                        transaction.amount
+                                    ).toFixed(2)}
+
+                                </p>
+
+                            </div>
+
+                        `;
+
+                    }
+                ).join("");
+
+
+            historyHtml += `
+
+                <div class="mt-4">
+
+                    ${listItems}
+
+                </div>
+
+            `;
+
+        }
+
+
+        document.getElementById(
+            views.history
+        ).innerHTML = historyHtml;
+
+    };
+
+
+    /* =========================================================
+       PERSONALIZED COUPONS
+    ========================================================= */
+
+    const renderCoupons = () => {
+
+        const userId =
+            loggedInUser.user_id;
+
+
+        const allCoupons =
+            loadData(DB_COUPONS);
+
+
+        const transactions =
+            loadData(DB_TRANSACTIONS)
+
+                .filter(
+                    transaction =>
+                        transaction.user_id === userId &&
+                        transaction.amount < 0
+                );
+
+
+        /*
+           Count spending frequency
+           for each category.
+        */
+
+        const spendingMap =
+            transactions.reduce(
+                (accumulator, transaction) => {
+
+                    const category =
+                        transaction.category;
+
+
+                    accumulator[category] =
+                        (
+                            accumulator[category] || 0
+                        ) + 1;
+
+
+                    return accumulator;
+
+                },
+                {}
+            );
+
+
+        /*
+           Find user's most frequently
+           used categories.
+        */
+
+        const sortedSpending =
+            Object.entries(spendingMap)
+
+                .sort(
+                    ([, countA], [, countB]) =>
+                        countB - countA
+                );
+
+
+        const topCategories =
+            sortedSpending
+                .slice(0, 2)
+                .map(
+                    ([category]) => category
+                );
+
+
+        /*
+           IMPORTANT FIX:
+
+           Do NOT hide the initial coupons.
+
+           Every active coupon is displayed.
+
+           Personalized coupons are simply
+           moved to the top.
+        */
+
+        const displayedCoupons =
+            allCoupons
+
+                .filter(
+                    coupon =>
+                        new Date(
+                            coupon.expiry_date
+                        ) > new Date()
+                )
+
+                .sort(
+                    (couponA, couponB) => {
+
+                        const scoreA =
+                            topCategories.includes(
+                                couponA.category
+                            )
+                                ? 1
+                                : 0;
+
+
+                        const scoreB =
+                            topCategories.includes(
+                                couponB.category
+                            )
+                                ? 1
+                                : 0;
+
+
+                        return scoreB - scoreA;
+
+                    }
+                );
+
+
+        let couponsHtml = `
+
+            <h2 class="text-2xl font-semibold mb-2 text-gray-700">
+
+                Available Coupons
+
+            </h2>
+
+
+            <p class="text-sm text-gray-500 mb-6">
+
+                Offers selected based on your spending patterns.
+
+            </p>
+
+
+            <button
+                onclick="navigate('home')"
+                class="text-indigo-600 hover:underline mb-5">
+
+                ← Back to Home
+
+            </button>
+
+        `;
+
+
+        if (displayedCoupons.length === 0) {
+
+            couponsHtml += `
+
+                <div class="text-center mt-8">
+
+                    <p class="text-gray-500">
+
+                        No active coupons available right now.
+
+                    </p>
+
+                </div>
+
+            `;
+
+        }
+
+        else {
+
+            const couponCards =
+                displayedCoupons.map(
+                    coupon => {
+
+                        let discountText;
+
+
+                        if (coupon.discount < 1) {
+
+                            discountText =
+                                `${(
+                                    coupon.discount * 100
+                                ).toFixed(0)}%`;
+
+                        }
+
+                        else {
+
+                            discountText =
+                                `₹${coupon.discount.toFixed(0)}`;
+
+                        }
+
+
+                        const isPersonalized =
+                            topCategories.includes(
+                                coupon.category
+                            );
+
+
+                        return `
+
+                            <div class="coupon-card">
+
+                                <div class="flex justify-between items-center">
+
+                                    <div>
+
+                                        <p class="text-lg font-bold text-gray-800">
+
+                                            ${coupon.title}
+
+                                        </p>
+
+
+                                        <p class="text-sm text-gray-500 mt-1">
+
+                                            Category:
+                                            ${coupon.category}
+
+                                        </p>
+
+
+                                        ${
+                                            isPersonalized
+                                                ? `
+                                                    <span class="personalized-badge">
+                                                        Recommended for You
+                                                    </span>
+                                                  `
+                                                : ""
+                                        }
+
+                                    </div>
+
+
+                                    <div class="text-right">
+
+                                        <p class="text-xl font-extrabold text-yellow-600">
+
+                                            ${discountText} OFF
+
+                                        </p>
+
+
+                                        <p class="text-xs text-red-500 mt-1">
+
+                                            Expires:
+                                            ${coupon.expiry_date}
+
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        `;
+
+                    }
+                ).join("");
+
+
+            couponsHtml += couponCards;
+
+        }
+
+
+        document.getElementById(
+            views.coupons
+        ).innerHTML = couponsHtml;
+
+    };
+
+
+    /* =========================================================
+       INITIALIZATION
+    ========================================================= */
+
+    document.addEventListener(
+        "DOMContentLoaded",
+        () => {
+
+            renderLogin();
+
+            renderSignup();
+
+
+            document
+                .getElementById("logout-btn")
+                .addEventListener(
+                    "click",
+                    handleLogout
+                );
+
+
+            navigate("login");
+
+        }
+    );
+
+</script>
+
+</body>
+</html>
